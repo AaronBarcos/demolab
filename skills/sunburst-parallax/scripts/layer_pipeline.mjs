@@ -14,20 +14,20 @@ import path from 'node:path';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { GoogleGenAI } from '@google/genai';
+// Modified for the OpenAI Images API in the Sunburst fork.
 import sharp from 'sharp';
 
-const DEFAULT_MODEL = 'gemini-nano-banana-3';
+const DEFAULT_MODEL = 'gpt-image-2.6-sunburst';
 const REQUEST_TIMEOUT_MS = 300_000;
 const CANVAS_4K = [3840, 2160];
-const THINKING_LEVELS = new Set(['minimal', 'medium', 'high']);
+const COMPLEXITIES = new Set(['low', 'medium', 'high']);
 const BACKGROUNDS = new Set(['auto', 'transparent', 'opaque']);
 const WEIGHT_MAP = { normal: 400, bold: 700, bolder: 700, lighter: 300 };
 const MIME_BY_EXT = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
-  '.gif': 'image/gif',
+  '.png': 'image/png',
 };
 const HEX_RE = /^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 const RGB_RE =
@@ -77,103 +77,71 @@ function parseCssColor(raw) {
   throw new Error(`Unsupported color format: ${JSON.stringify(raw)}`);
 }
 
-function extractImageBuffer(interaction) {
-  if (interaction?.output_image?.data) {
-    return Buffer.from(interaction.output_image.data, 'base64');
-  }
-  for (const step of interaction?.steps || []) {
-    if (step?.type !== 'model_output') continue;
-    for (const block of step.content || []) {
-      if (block?.type === 'image' && block?.data) {
-        return Buffer.from(block.data, 'base64');
-      }
-    }
-  }
-  return null;
-}
-
 export async function generateImage(
   prompt,
   outPath,
   refPaths = [],
   {
-    model = process.env.GEMINI_IMAGE_MODEL || DEFAULT_MODEL,
+    model = DEFAULT_MODEL,
     aspectRatio = '16:9',
     imageSize = '4K',
-    thinkingLevel = 'medium',
+    complexity = 'high',
     background = 'auto',
   } = {}
 ) {
-  const thinking = String(thinkingLevel).toLowerCase();
-  if (!THINKING_LEVELS.has(thinking)) {
-    throw new Error(`Invalid --thinking "${thinkingLevel}". Use: minimal, medium, high.`);
-  }
+  if (!COMPLEXITIES.has(complexity)) throw new Error('Use --complexity low, medium or high.');
   const bg = String(background).toLowerCase();
-  if (!BACKGROUNDS.has(bg)) {
-    throw new Error(`Invalid --background "${background}". Use: auto, transparent, opaque.`);
+  if (!BACKGROUNDS.has(bg)) throw new Error('Use --background auto, transparent or opaque.');
+  const key = process.env.OPENAI_API_KEY;
+  if (!key) throw new Error('Missing OPENAI_API_KEY. Export it or pass node --env-file=.env.');
+  if (imageSize === '4K' && aspectRatio !== '16:9') {
+    throw new Error('For other ratios use --size WIDTHxHEIGHT instead of 4K.');
   }
-  if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) {
-    throw new Error('Missing GEMINI_API_KEY (or GOOGLE_API_KEY). Export it or pass --env-file=.env.');
-  }
-
-  // v1beta enables response_format.mime_type="image/png" and native alpha transparency.
-  const ai = new GoogleGenAI({ apiVersion: 'v1beta' });
-  const input = [];
-  for (const refPath of refPaths) {
-    const mime_type = MIME_BY_EXT[path.extname(refPath).toLowerCase()] || 'image/png';
-    input.push({
-      type: 'image',
-      mime_type,
-      data: (await fsp.readFile(refPath)).toString('base64'),
-    });
-  }
-  input.push({ type: 'text', text: prompt });
-
-  const params = {
-    model,
-    input,
-    generation_config: { thinking_level: thinking },
-    response_format: {
-      type: 'image',
-      background: bg,
-      mime_type: 'image/png',
-      aspect_ratio: aspectRatio,
-      image_size: imageSize,
-    },
+  const fields = {
+    model, prompt, background: bg, output_format: 'png', complexity,
+    size: imageSize === '4K' ? CANVAS_4K.join('x') : imageSize,
   };
-
-  // Retry with a fresh Request per attempt (disabling SDK request.clone() retries, which can
-  // throw TypeError: unusable under Node 24 Undici when concurrent bodies fail mid-flight).
-  const backoffMs = [0, 2000, 5000, 10000];
-  let imageBytes = null;
-  let emptyDiag = '';
-  for (let attempt = 0; attempt < backoffMs.length; attempt++) {
-    if (backoffMs[attempt] > 0) await sleep(backoffMs[attempt]);
-    let interaction;
-    try {
-      interaction = await ai.interactions.create(params, {
-        timeout_ms: REQUEST_TIMEOUT_MS,
-        retries: { strategy: 'none' },
-      });
-    } catch (err) {
-      const code = err?.statusCode ?? err?.status;
-      const nonRetryable =
-        err?.name === 'InvalidRequestError' ||
-        err?.name === 'RequestAbortedError' ||
-        (code >= 400 && code < 500 && code !== 408 && code !== 409 && code !== 429);
-      if (nonRetryable || attempt === backoffMs.length - 1) throw err;
-      console.warn(`[${model} attempt ${attempt + 1}] ${err.message}; retrying...`);
-      continue;
+  const headers = { Authorization: `Bearer ${key}` };
+  const endpoint = refPaths.length ? 'edits' : 'generations';
+  let body;
+  if (refPaths.length) {
+    body = new FormData();
+    for (const [name, value] of Object.entries(fields)) body.append(name, value);
+    for (const ref of refPaths) {
+      const type = MIME_BY_EXT[path.extname(ref).toLowerCase()];
+      if (!type) throw new Error('References must be PNG, JPEG or WebP.');
+      body.append('image[]', new Blob([await fsp.readFile(ref)], { type }), path.basename(ref));
     }
-    imageBytes = extractImageBuffer(interaction);
-    if (imageBytes) break;
-    const text = String(interaction?.output_text || '').replace(/\s+/g, ' ').trim().slice(0, 160);
-    const textPart = text ? `, output_text="${text}"` : '';
-    emptyDiag = `id=${interaction?.id ?? 'unknown'}, status=${interaction?.status ?? 'unknown'}${textPart}`;
-    console.warn(`[${model} attempt ${attempt + 1}] Empty image response (${emptyDiag})`);
+  } else {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(fields);
   }
-  if (!imageBytes) {
-    throw new Error(`Model response contained no image payload (${emptyDiag}).`);
+
+  // Retry explicit transient failures only. A timeout may already have incurred a charge.
+  let imageBytes;
+  for (const delay of [0, 2000, 5000, 10000]) {
+    if (delay) await sleep(delay);
+    const response = await fetch(`https://api.openai.com/v1/images/${endpoint}`, {
+      method: 'POST', headers, body, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+      const code = data?.error?.code;
+      if (delay < 10000 && code !== 'insufficient_quota' &&
+          [429, 500, 502, 503, 504].includes(response.status)) continue;
+      throw new Error(`OpenAI Images HTTP ${response.status} (${code || 'request_failed'})`);
+    }
+    const encoded = data?.data?.[0]?.b64_json;
+    if (!encoded) throw new Error('OpenAI response missing data[0].b64_json.');
+    imageBytes = Buffer.from(encoded, 'base64');
+    break;
+  }
+
+  if (bg === 'transparent') {
+    const { hasAlpha } = await sharp(imageBytes).metadata();
+    if (!hasAlpha || (await sharp(imageBytes).stats()).isOpaque) {
+      throw new Error('Expected transparent pixels in the foreground PNG.');
+    }
   }
 
   const [targetW, targetH] = CANVAS_4K;
@@ -608,7 +576,7 @@ const ALL_CLI_OPTS = {
   model: { type: 'string' },
   size: { type: 'string' },
   ratio: { type: 'string' },
-  thinking: { type: 'string' },
+  complexity: { type: 'string' },
   background: { type: 'string' },
   src: { type: 'string' },
   bleed: { type: 'string' },
@@ -625,7 +593,7 @@ const ALL_CLI_OPTS = {
 };
 
 const CMD_FLAGS = {
-  generate: ['help', 'prompt', 'out', 'ref', 'model', 'size', 'ratio', 'thinking', 'background'],
+  generate: ['help', 'prompt', 'out', 'ref', 'model', 'size', 'ratio', 'complexity', 'background'],
   'export-base': ['help', 'src', 'out'],
   'clean-rgba': ['help', 'src', 'out', 'bleed', 'flip-x', 'png-out', 'split-left', 'split-right'],
   'inspect-alpha': ['help', 'src'],
@@ -636,10 +604,10 @@ function printHelp() {
   console.log(`Usage: node layer_pipeline.mjs <subcommand> [options]
 
 Subcommands:
-  generate        Generate a 4K image via @google/genai (gemini-nano-banana-3)
+  generate        Generate a 4K image via OpenAI Images (gpt-image-2.6-sunburst)
                   --prompt <text> --out <path> [--ref <path>]...
-                  [--background auto|transparent|opaque] [--thinking minimal|medium|high]
-                  [--model <id>] [--size 4K] [--ratio 16:9]
+                  [--background auto|transparent|opaque] [--complexity low|medium|high]
+                  [--model <id>] [--size 4K|WIDTHxHEIGHT]
 
   export-base     Export opaque 4K scene WebP
                   --src <path> --out <path>
@@ -672,10 +640,10 @@ async function main() {
 
   if (cmd === 'generate') {
     await generateImage(requireVal(values, 'prompt'), requireVal(values, 'out'), values.ref || [], {
-      model: values.model || process.env.GEMINI_IMAGE_MODEL || DEFAULT_MODEL,
+      model: values.model,
       aspectRatio: values.ratio || '16:9',
       imageSize: values.size || '4K',
-      thinkingLevel: values.thinking || 'medium',
+      complexity: values.complexity,
       background: values.background || 'auto',
     });
   } else if (cmd === 'export-base') {

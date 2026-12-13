@@ -1,5 +1,5 @@
 {
-  "name": "nano-banana-parallax-scripts",
+  "name": "sunburst-parallax-scripts",
   "version": "1.0.0",
   "private": true,
   "license": "Apache-2.0",
@@ -9,8 +9,10 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "@google/genai": "^3.8.0",
     "playwright": "^1.52.0",
     "sharp": "^0.35.6"
+  },
+  "scripts": {
+    "test": "node --test layer_pipeline.test.mjs"
   }
 }

@@ -1,18 +1,18 @@
 ---
-name: nano-banana-parallax
+name: sunburst-parallax
 description: >-
   Builds scroll-driven 4K multi-plane 2.5D parallax storytelling websites using
-  Gemini Nano Banana 3's native transparency and Playwright contrast QA. Use
+  OpenAI GPT-Image-2.6 Sunburst for transparent layers and Playwright contrast QA. Use
   when creating an immersive scroll-driven 2.5D microsite or layered visual
   story.
 license: Apache-2.0
 metadata:
   author: Google Gemini
-  origin: gemini-original
+  origin: google-gemini/demolab (modified for OpenAI Images)
   version: "1.0.0"
 ---
 
-# Nano Banana Parallax
+# Sunburst Parallax
 
 Follow this five-stage workflow to plan, generate, engineer, and verify a
 self-contained `4K` (`3840 x 2160`) scroll-driven parallax site.
@@ -186,16 +186,16 @@ avoid 4K request timeouts.
 
 ### API Key & Environment Setup
 
-`layer_pipeline.mjs` uses the official `@google/genai` SDK and reads credentials
-strictly from the user's environment at asset-generation time (the shipped
-static site makes zero runtime API calls and contains no keys):
+`layer_pipeline.mjs` calls OpenAI Images with `gpt-image-2.6-sunburst`.
+Export `OPENAI_API_KEY` or run Node with `--env-file=/path/to/.env`.
+Keep credentials outside the repository and the static site. If the key is
+missing, ask the user to configure it locally. Generation can incur API charges.
 
--   **Environment variable:** Export `GEMINI_API_KEY` (or `GOOGLE_API_KEY`),
-    with optional `GEMINI_IMAGE_MODEL` (defaults to `gemini-nano-banana-3`). If
-    you store your key in a local `.env` file outside the repository, pass
-    `node --env-file=.env {skill_dir}/scripts/layer_pipeline.mjs ...`. Keep keys
-    out of source code, CLI flags, repositories, and `dist/`. If no key is set,
-    ask the user to export one before generating.
+Text-only prompts use `/v1/images/generations`. Each `--ref` sends a PNG,
+WebP or JPEG to `/v1/images/edits`. For transparent layers, explicitly request
+only the isolated foreground element and use the scene as a lighting and
+perspective reference. Omit the scene itself from the output. The default
+canvas is 3840 × 2160. Use `--complexity low|medium|high` to adjust detail.
 
 1.  **Step A - Generate `z-scene` with all spatial zones explicit:** State where
     the focal landmark sits, where the tall uncluttered copy pocket sits, and
@@ -234,7 +234,7 @@ static site makes zero runtime API calls and contains no keys):
     `z-near`) on the opening cover and most chapters so depth reads unmistakably
     throughout every rest window. Always pass `--background transparent` on
     foreground `z-mid`, `z-near`, and transition `z-wipe` layers so
-    `gemini-nano-banana-3` returns a native 4-channel RGBA PNG. Match
+    `gpt-image-2.6-sunburst` returns a native 4-channel RGBA PNG. Match
     `z-scene`'s exact **camera elevation angle, real-world physical scale
     relative to nearby objects, and believable surface contact** (avoiding
     top-down cutouts over eye-level rooms, oversized props next to furniture, or
