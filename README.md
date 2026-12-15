@@ -46,24 +46,24 @@ preferred AI coding assistants and package managers:
 
 ```sh
 # Install a specific skill (recommended)
-npx skills add AaronBarcos/demolab --skill deep-research
-npx skills add AaronBarcos/demolab --skill gemini-frontend-design
-npx skills add AaronBarcos/demolab --skill sunburst-parallax
+npx skills add AaronBarcos/demolab-gpt --skill deep-research
+npx skills add AaronBarcos/demolab-gpt --skill gemini-frontend-design
+npx skills add AaronBarcos/demolab-gpt --skill sunburst-parallax
 
 # Interactively browse and install skills
-npx skills add AaronBarcos/demolab --list
+npx skills add AaronBarcos/demolab-gpt --list
 ```
 
 ### Using [Context7 skills CLI](https://context7.com)
 
 ```sh
 # Install a specific skill (recommended)
-npx ctx7 skills install /AaronBarcos/demolab deep-research
-npx ctx7 skills install /AaronBarcos/demolab gemini-frontend-design
-npx ctx7 skills install /AaronBarcos/demolab sunburst-parallax
+npx ctx7 skills install /AaronBarcos/demolab-gpt deep-research
+npx ctx7 skills install /AaronBarcos/demolab-gpt gemini-frontend-design
+npx ctx7 skills install /AaronBarcos/demolab-gpt sunburst-parallax
 
 # Interactively browse and install skills
-npx ctx7 skills install /AaronBarcos/demolab
+npx ctx7 skills install /AaronBarcos/demolab-gpt
 ```
 
 ### Antigravity
@@ -71,14 +71,14 @@ npx ctx7 skills install /AaronBarcos/demolab
 Install through the AGY CLI:
 
 ```sh
-agy plugin install https://github.com/AaronBarcos/demolab
+agy plugin install https://github.com/AaronBarcos/demolab-gpt
 ```
 
 ### Claude Code
 
 ```sh
 # Register the marketplace
-/plugin marketplace add AaronBarcos/demolab
+/plugin marketplace add AaronBarcos/demolab-gpt
 
 # Install the plugin
 /plugin install demolab@demolab
@@ -89,14 +89,14 @@ agy plugin install https://github.com/AaronBarcos/demolab
 Install via the editor command:
 
 ```text
-/add-plugin AaronBarcos/demolab
+/add-plugin AaronBarcos/demolab-gpt
 ```
 
 ### OpenAI Codex
 
 ```sh
 # Add the marketplace source
-codex plugin marketplace add https://github.com/AaronBarcos/demolab
+codex plugin marketplace add https://github.com/AaronBarcos/demolab-gpt
 
 # Install the plugin
 codex plugin add demolab@demolab
